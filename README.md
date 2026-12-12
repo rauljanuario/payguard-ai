@@ -2,7 +2,7 @@
 
 Auditor de APIs e webhooks que compara código-fonte com a documentação atual, identifica possíveis breaking changes e gera uma versão corrigida da documentação em Markdown.
 
-O projeto usa o Google Gemini para a análise semântica, mascara dados sensíveis antes do envio e mantém o histórico das auditorias em um banco H2 persistente.
+O projeto usa o Google Gemini para a análise semântica, mascara dados sensíveis antes do envio e mantém o histórico das auditorias em um banco H2 em memória. Os dados são perdidos quando a aplicação é encerrada ou reiniciada.
 
 ## Funcionalidades
 
@@ -69,10 +69,15 @@ As propriedades padrão estão em [`application.properties`](src/main/resources/
 |---|---|---|
 | `gemini.api.url` | `https://generativelanguage.googleapis.com/v1beta/models` | URL base da API Gemini |
 | `gemini.api.model` | `gemini-3.5-flash-lite` | Modelo usado na análise |
-| `spring.datasource.url` | `jdbc:h2:file:./data/payguard;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE` | Banco H2 persistente em `data/` |
-| `server.port` | `8080` | Porta padrão do Spring Boot |
+| `spring.datasource.url` | `jdbc:h2:mem:appdb;DB_CLOSE_DELAY=-1` | Banco H2 em memória, mantido enquanto a JVM estiver ativa |
+| `spring.datasource.username` | `sa` | Usuário do H2 |
+| `spring.datasource.password` | vazio | Senha do H2 |
+| `spring.jpa.hibernate.ddl-auto` | `create-drop` | Cria o schema na inicialização e o descarta ao encerrar |
+| `spring.sql.init.mode` | `always` | Executa scripts SQL de inicialização se existirem |
+| `spring.h2.console.enabled` | `false` | Console web do H2 desabilitado |
+| `server.port` | `${PORT:8080}` | Usa `PORT` quando definida; caso contrário, usa `8080` |
 
-Na implantação, configure `PORT` para a porta da plataforma e as variáveis `DB_URL`, `DB_USER` e `DB_PASSWORD` para usar um banco gerenciado. Sem elas, a aplicação usa o H2 local. O driver PostgreSQL está incluído para URLs `jdbc:postgresql:`.
+Não são necessárias variáveis de ambiente para o banco de dados. A aplicação usa H2 em memória; configure `PORT` apenas se a plataforma exigir uma porta diferente de `8080`. Como os dados não são persistidos, eles são perdidos a cada reinicialização. O uso de um banco persistente em produção exige alterar a configuração do datasource.
 
 ## Executando a aplicação
 
@@ -93,7 +98,6 @@ Com a aplicação em execução:
 
 - API: `http://127.0.0.1:8080/api/audits`
 - Interface: `http://127.0.0.1:8080/`
-- Console H2: `http://127.0.0.1:8080/h2-console`
 
 ### Imagem Docker
 
@@ -106,7 +110,7 @@ docker run --rm -p 8080:8080 \
   payguard-ai
 ```
 
-Para produção, forneça também `DB_URL`, `DB_USER` e `DB_PASSWORD` para um banco persistente, além de `PORT` se a plataforma usar uma porta diferente de `8080`. Não é necessário configurar CORS para a interface servida pelo próprio Spring Boot, pois as requisições são same-origin.
+O banco H2 é em memória, portanto os registros são perdidos quando o container é reiniciado. `PORT` é fornecida pela plataforma quando necessário; não são exigidas variáveis de banco de dados. Não é necessário configurar CORS para a interface servida pelo próprio Spring Boot, pois as requisições são same-origin.
 
 ### Acesso à interface web
 
@@ -248,18 +252,15 @@ Transformam-se em valores contendo `[REDACTED]` ou `[CPF_REDACTED]`. O mascarame
 
 ## Banco de dados
 
-O H2 é configurado no modo arquivo e cria os arquivos em `data/`:
-
-- `data/payguard.mv.db`
-- `data/payguard.trace.db` (quando o trace estiver habilitado)
-
-O schema é atualizado automaticamente por `spring.jpa.hibernate.ddl-auto=update`. Para inspecionar o banco pelo console H2, use:
+O datasource usa `jdbc:h2:mem:appdb;DB_CLOSE_DELAY=-1`: o banco permanece disponível durante a execução da JVM, mas não sobrevive ao encerramento ou reinício da aplicação. O schema é criado na inicialização e descartado ao encerrar por `spring.jpa.hibernate.ddl-auto=create-drop`. Se presentes, scripts `data.sql` são executados na inicialização, depois da criação do schema; o Hibernate também processa `import.sql`.
 
 | Campo | Valor |
 |---|---|
-| JDBC URL | `jdbc:h2:file:./data/payguard;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE` |
+| JDBC URL | `jdbc:h2:mem:appdb;DB_CLOSE_DELAY=-1` |
 | User Name | `sa` |
 | Password | vazio |
+
+O console web do H2 está desabilitado (`spring.h2.console.enabled=false`).
 
 ## Testes
 
@@ -276,7 +277,6 @@ Os testes atuais cobrem o serviço de auditoria, incluindo mascaramento antes da
 ```text
 .
 ├── pom.xml
-├── data/                         # Banco H2 local persistente
 ├── src/
 │   ├── main/
 │   │   ├── java/com/payguard/
@@ -301,7 +301,7 @@ Os testes atuais cobrem o serviço de auditoria, incluindo mascaramento antes da
 - Cada auditoria exige uma chamada externa ao Gemini; latência, limites e custos da API se aplicam.
 - A aplicação exige `GEMINI_API_KEY` na inicialização; sem ela, o contexto não sobe.
 - O modelo padrão e a URL do Gemini podem ser alterados pela configuração.
-- O H2 em arquivo é adequado para desenvolvimento e uso local. Para produção, recomenda-se um banco gerenciado e configuração de credenciais fora do código.
+- O H2 em memória é adequado para desenvolvimento e demonstrações, mas não mantém os dados após reinicializações. Para persistência em produção, configure um banco apropriado no datasource antes do deploy.
 - Não há autenticação ou autorização nos endpoints REST.
 - A interface e API são servidas pela mesma origem e não exigem configuração de CORS.
 
