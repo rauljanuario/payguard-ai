@@ -11,7 +11,7 @@ const rejectButton = document.querySelector("#rejectButton");
 const copyResultButton = document.querySelector("#copyResultButton");
 const refreshButton = document.querySelector("#refreshButton");
 const history = document.querySelector("#history");
-const API_BASE_URL = "http://127.0.0.1:8080";
+const API_BASE_URL = "/api";
 
 let currentAuditId = null;
 
@@ -34,7 +34,7 @@ async function createAudit(event) {
     };
 
     try {
-        const response = await fetch(`${API_BASE_URL}/api/audits`, {
+        const response = await fetch(`${API_BASE_URL}/audits`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(request)
@@ -98,7 +98,7 @@ async function reviewAudit(reviewStatus, auditId = currentAuditId, actionContain
 
     try {
         const response = await fetch(
-            `${API_BASE_URL}/api/audits/${auditId}/review`,
+            `${API_BASE_URL}/audits/${auditId}/review`,
             {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
@@ -128,7 +128,7 @@ async function reviewAudit(reviewStatus, auditId = currentAuditId, actionContain
 
 async function loadHistory() {
     try {
-        const response = await fetch(`${API_BASE_URL}/api/audits`);
+        const response = await fetch(`${API_BASE_URL}/audits`);
         const audits = await readJsonResponse(response);
         if (!response.ok) {
             throw new Error(audits.message || "Falha ao carregar o histórico");

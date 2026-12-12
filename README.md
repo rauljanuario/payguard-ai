@@ -72,7 +72,7 @@ As propriedades padrão estão em [`application.properties`](src/main/resources/
 | `spring.datasource.url` | `jdbc:h2:file:./data/payguard;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE` | Banco H2 persistente em `data/` |
 | `server.port` | `8080` | Porta padrão do Spring Boot |
 
-Também é possível sobrescrever propriedades do Spring por variáveis de ambiente ou argumentos Maven/Spring.
+Na implantação, configure `PORT` para a porta da plataforma e as variáveis `DB_URL`, `DB_USER` e `DB_PASSWORD` para usar um banco gerenciado. Sem elas, a aplicação usa o H2 local. O driver PostgreSQL está incluído para URLs `jdbc:postgresql:`.
 
 ## Executando a aplicação
 
@@ -95,11 +95,22 @@ Com a aplicação em execução:
 - Interface: `http://127.0.0.1:8080/`
 - Console H2: `http://127.0.0.1:8080/h2-console`
 
+### Imagem Docker
+
+O Dockerfile na raiz compila o projeto com Java 25 e empacota o frontend, que já está em `src/main/resources/static`, no JAR Spring Boot. A imagem final executa o JAR em uma imagem JRE Alpine.
+
+```bash
+docker build -t payguard-ai .
+docker run --rm -p 8080:8080 \
+  -e GEMINI_API_KEY="sua-chave-do-gemini" \
+  payguard-ai
+```
+
+Para produção, forneça também `DB_URL`, `DB_USER` e `DB_PASSWORD` para um banco persistente, além de `PORT` se a plataforma usar uma porta diferente de `8080`. Não é necessário configurar CORS para a interface servida pelo próprio Spring Boot, pois as requisições são same-origin.
+
 ### Acesso à interface web
 
-A interface está em `src/main/resources/static`. Para usá-la com um servidor estático local, por exemplo o Live Server do VS Code, abra a página em `http://127.0.0.1:5500` ou `http://localhost:5500`. Essas duas origens estão autorizadas pelo CORS da API.
-
-O arquivo [`app.js`](src/main/resources/static/app.js) usa `http://127.0.0.1:8080` como endereço fixo da API. Se a interface for hospedada em outra origem, atualize `API_BASE_URL` e a configuração de CORS do controlador.
+A interface está em `src/main/resources/static` e usa caminhos relativos `/api/...`; sirva-a pela aplicação Spring Boot para que frontend e API compartilhem a mesma origem.
 
 ## Fluxo de uma auditoria
 
@@ -292,7 +303,7 @@ Os testes atuais cobrem o serviço de auditoria, incluindo mascaramento antes da
 - O modelo padrão e a URL do Gemini podem ser alterados pela configuração.
 - O H2 em arquivo é adequado para desenvolvimento e uso local. Para produção, recomenda-se um banco gerenciado e configuração de credenciais fora do código.
 - Não há autenticação ou autorização nos endpoints REST.
-- O CORS está limitado às origens locais `127.0.0.1:5500` e `localhost:5500`.
+- A interface e API são servidas pela mesma origem e não exigem configuração de CORS.
 
 ## Licença
 
